@@ -75,6 +75,9 @@ Running tests in module user.
 
 After running, `run_tests/1` exits with a status code of 0 if all tests that were run succeeded and
 1 otherwise. This makes it possible to check if tests pass inside scripts.
+
+If no tests are found in any of the searched modules, the framework will report an error in red text,
+as this typically indicates a file loading failure (e.g., syntax error). The exit code will be set to 1.
 */
 
 % SPDX-License-Identifier: Unlicense
@@ -114,21 +117,39 @@ run_tests(Options) :-
 
 run_tests_opt(Modules, Color, Filter, Halt) :-
     maplist(module_mtests, Modules, MTests),
-    maplist(
-        [Color,Filter]+\(Module-Tests)^Succ^run_tests_module_opt(Module, Tests, Color, Filter, Succ),
-        MTests,
-        Successes
-    ),
-    (   all_succeeded(Successes) ->
+    collect_all_tests(MTests, AllTests),
+    (   AllTests == [] ->
         (   Halt == true ->
-            halt
-        ;   true
-        )
-    ;   (   Halt == true ->
+            portray((ansi(Color, red), "\nERROR: No tests found. This may indicate a file loading error.", ansi(Color, reset), "\n")),
             halt(1)
-        ;   false
+        ;   (
+            portray((ansi(Color, red), "\nERROR: No tests found. This may indicate a file loading error.", ansi(Color, reset), "\n")),
+            false
         )
+        )
+    ;   (
+        maplist(
+            [Color,Filter]+\(Module-Tests)^Succ^run_tests_module_opt(Module, Tests, Color, Filter, Succ),
+            MTests,
+            Successes
+        ),
+        (   all_succeeded(Successes) ->
+            (   Halt == true ->
+                halt
+            ;   true
+            )
+        ;   (   Halt == true ->
+                halt(1)
+            ;   false
+            )
+        )
+    )
     ).
+
+collect_all_tests([], []).
+collect_all_tests([_-Tests|Rest], AllTests) :-
+    collect_all_tests(Rest, RestTests),
+    append(Tests, RestTests, AllTests).
 
 module_tests(Module, Tests) :-
     catch(
